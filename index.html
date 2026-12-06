@@ -192,6 +192,10 @@
         return;
       }
       poll = data;
+      // A new presentation session starts fresh on every phone
+      if (saved.session !== poll.session) {
+        saved.session = poll.session; saved.picks = {}; saved.sent = false; writeStore(saved);
+      }
       if (!poll.is_open) {
         $("problemTitle").textContent = "This poll is closed";
         $("problemText").textContent = "Thanks for stopping by. Voting has ended.";
@@ -229,7 +233,7 @@
     pollApi("cast_vote", { p_slug: slug, p_voter: voter, p_answers: answers }).then(function (r) {
       btn.textContent = "Send my answers";
       if (r && r.ok) {
-        saved.picks = picks; saved.sent = true; writeStore(saved);
+        saved.picks = picks; saved.sent = true; if (r.session) saved.session = r.session; writeStore(saved);
         show("done"); window.scrollTo(0, 0);
       } else if (r && r.error === "closed") {
         $("problemTitle").textContent = "This poll is closed";

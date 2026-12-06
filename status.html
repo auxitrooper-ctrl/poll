@@ -19,6 +19,7 @@
   .big .state { font-size: 26px; font-weight: bold; margin: 0 0 6px; }
   .big p { margin: 0 0 6px; }
   .warn { background: #fff4d6; border: 1px solid #c99700; border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; font-size: 16px; }
+  .good { background: #e6f4ea; border: 1px solid #1e7b34; border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; font-size: 16px; }
   dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 16px; }
   dt { font-weight: bold; }
   dd { margin: 0; }
@@ -26,13 +27,26 @@
     font-family: inherit; font-size: 18px; font-weight: bold; min-height: 52px; padding: 10px 18px; margin: 12px 8px 0 0;
     color: #0b3d6b; background: #dbe9f7; border: 2px solid #0b3d6b; border-radius: 10px; cursor: pointer;
   }
+  button[disabled] { color: #5b6b7c; background: #e9edf1; border-color: #9aa7b5; cursor: default; }
+  button.confirm { color: #ffffff; background: #b3261e; border-color: #b3261e; }
+  button.plain { font-size: 16px; font-weight: normal; min-height: 0; padding: 6px 0; background: none; border: none; text-decoration: underline; }
   .poll { border-top: 1px solid #cfd6de; padding: 12px 0; }
   .poll:first-of-type { border-top: none; padding-top: 0; }
   .poll .name { font-weight: bold; }
   .poll .meta { font-size: 16px; color: #333; }
   .poll a { color: #0b3d6b; font-size: 16px; margin-right: 16px; display: inline-block; padding: 6px 0; }
+  .past { font-size: 16px; color: #333; margin-top: 4px; }
+  label { font-size: 16px; font-weight: bold; display: block; margin: 0 0 6px; }
+  input[type=password], input[type=text] {
+    font-family: inherit; font-size: 18px; width: 100%; min-height: 52px; padding: 10px 12px;
+    border: 2px solid #9aa7b5; border-radius: 10px; color: #1a1a1a; background: #ffffff;
+  }
+  .check { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: normal; margin: 12px 0 0; }
+  .check input { width: 22px; height: 22px; }
+  .hint { font-size: 16px; color: #333; margin: 8px 0 0; }
   ol { margin: 0; padding-left: 22px; font-size: 16px; }
   li { margin: 0 0 6px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -48,6 +62,30 @@
   </div>
 
   <div class="card">
+    <h2>Polls</h2>
+    <div id="polls">...</div>
+  </div>
+
+  <div class="card" id="presenter">
+    <h2>Presenter controls</h2>
+    <div id="lockedView">
+      <form id="unlockForm" autocomplete="on">
+        <label for="code">Presenter passcode</label>
+        <input id="code" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">
+        <label class="check"><input type="checkbox" id="remember"> Remember on this device</label>
+        <button type="submit" id="unlock">Unlock</button>
+      </form>
+      <div class="warn" id="unlockMsg" hidden></div>
+    </div>
+    <div id="unlockedView" hidden>
+      <p class="hint" style="margin-top:0">Starting a new session clears the results screen and lets every phone vote again. The earlier session's responses are saved, not deleted.</p>
+      <div id="controls"></div>
+      <div id="actionMsg" hidden></div>
+      <button type="button" class="plain" id="lock">Lock and forget passcode on this device</button>
+    </div>
+  </div>
+
+  <div class="card">
     <h2>Keep-alive</h2>
     <dl>
       <dt>Last ping</dt><dd id="lastPing">...</dd>
@@ -55,11 +93,6 @@
       <dt>Total pings</dt><dd id="pingCount">...</dd>
       <dt>Checked at</dt><dd id="checkedAt">...</dd>
     </dl>
-  </div>
-
-  <div class="card">
-    <h2>Polls</h2>
-    <div id="polls">...</div>
   </div>
 
   <div class="card" id="help" hidden>
@@ -76,7 +109,15 @@
 <script src="config.js"></script>
 <script>
 (function () {
+  var CODE_KEY = "poll:presenterCode";
+  var code = null;          // passcode held in memory once unlocked
+  var lastStatus = null;
+  var armed = null;         // id of a button waiting for its confirming second tap
+  var armTimer = null;
+
   function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function when(iso) {
     if (!iso) return "Never";
     var d = new Date(iso), mins = Math.round((Date.now() - d.getTime()) / 60000);
@@ -89,7 +130,19 @@
     if (s === "status-page") return "This page (manual)";
     return s;
   }
+  function storedCode() { try { return localStorage.getItem(CODE_KEY); } catch (e) { return null; } }
+  function storeCode(c) { try { if (c) localStorage.setItem(CODE_KEY, c); else localStorage.removeItem(CODE_KEY); } catch (e) {} }
+  function sessionVoters(p, n) {
+    for (var i = 0; i < p.sessions.length; i++) if (p.sessions[i].session === n) return p.sessions[i].voters;
+    return 0;
+  }
+  function maxSession(p) {
+    var m = p.current_session;
+    p.sessions.forEach(function (x) { if (x.session > m) m = x.session; });
+    return m;
+  }
 
+  // ---------- public status ----------
   function check() {
     var big = $("big");
     big.className = "card big wait";
@@ -97,7 +150,8 @@
     $("detail").textContent = "Contacting the poll database.";
     $("pingWarn").hidden = true;
     var started = Date.now();
-    pollApi("backend_status", {}, 15000).then(function (s) {
+    return pollApi("backend_status", {}, 15000).then(function (s) {
+      lastStatus = s;
       var ms = Date.now() - started;
       big.className = "card big ok";
       $("state").textContent = "Database is awake";
@@ -115,18 +169,8 @@
           : "The last ping was " + Math.round(days) + " days ago. The automatic schedule may have stopped. Check the Actions tab of the GitHub repository.";
         $("pingWarn").hidden = false;
       }
-
-      var wrap = $("polls"); wrap.textContent = "";
-      if (!s.polls.length) { wrap.textContent = "No polls have been created."; return; }
-      s.polls.forEach(function (p) {
-        var d = document.createElement("div"); d.className = "poll";
-        var n = document.createElement("div"); n.className = "name"; n.textContent = p.title;
-        var m = document.createElement("div"); m.className = "meta";
-        m.textContent = (p.is_open ? "Open" : "Closed") + " · " + p.voters + (p.voters === 1 ? " response" : " responses") + " · name: " + p.slug;
-        var a1 = document.createElement("a"); a1.href = "./?p=" + encodeURIComponent(p.slug); a1.textContent = "Vote page";
-        var a2 = document.createElement("a"); a2.href = "results.html?p=" + encodeURIComponent(p.slug); a2.textContent = "Results page";
-        d.appendChild(n); d.appendChild(m); d.appendChild(a1); d.appendChild(a2); wrap.appendChild(d);
-      });
+      renderPolls(s);
+      renderControls(s);
     }).catch(function () {
       big.className = "card big bad";
       $("state").textContent = "Database is not responding";
@@ -135,6 +179,146 @@
       $("checkedAt").textContent = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
     });
   }
+
+  function renderPolls(s) {
+    var wrap = $("polls"); wrap.textContent = "";
+    if (!s.polls.length) { wrap.textContent = "No polls have been created."; return; }
+    s.polls.forEach(function (p) {
+      var d = el("div", "poll");
+      d.appendChild(el("div", "name", p.title));
+      d.appendChild(el("div", "meta", (p.is_open ? "Open" : "Closed") + " · session " + p.current_session + " · "
+        + plural(p.voters, "response", "responses") + " · name: " + p.slug));
+      var a1 = el("a", null, "Vote page"); a1.href = "./?p=" + encodeURIComponent(p.slug);
+      var a2 = el("a", null, "Results page"); a2.href = "results.html?p=" + encodeURIComponent(p.slug);
+      d.appendChild(a1); d.appendChild(a2);
+      var past = [];
+      for (var n = 1; n <= maxSession(p); n++) if (n !== p.current_session) past.push(n);
+      if (past.length) {
+        var pd = el("div", "past", "Saved sessions: ");
+        past.forEach(function (n, i) {
+          var a = el("a", null, "Session " + n + " (" + sessionVoters(p, n) + ")");
+          a.href = "results.html?p=" + encodeURIComponent(p.slug) + "&s=" + n;
+          pd.appendChild(a);
+        });
+        d.appendChild(pd);
+      }
+      wrap.appendChild(d);
+    });
+  }
+
+  // ---------- presenter controls ----------
+  function showMsg(id, kind, text) { var m = $(id); m.className = kind; m.textContent = text; m.hidden = !text; }
+
+  function explain(err) {
+    if (err === "wrong_code") return "That passcode is not correct.";
+    if (err === "locked") return "Too many wrong passcodes. Controls are locked for 15 minutes.";
+    if (err === "not_found") return "That poll was not found.";
+    if (err === "bad_session") return "That session does not exist.";
+    return "Something went wrong. Check your connection and try again.";
+  }
+
+  function setUnlocked(on) {
+    $("lockedView").hidden = on;
+    $("unlockedView").hidden = !on;
+    if (on && lastStatus) renderControls(lastStatus);
+  }
+
+  function unlock(c, remember, quiet) {
+    $("unlock").disabled = true;
+    return pollApi("admin_check", { p_code: c }, 15000).then(function (r) {
+      $("unlock").disabled = false;
+      if (r && r.ok) {
+        code = c; if (remember) storeCode(c);
+        $("code").value = ""; showMsg("unlockMsg", "warn", "");
+        setUnlocked(true);
+      } else {
+        if (r && r.error === "wrong_code") storeCode(null);
+        if (!quiet || (r && r.error !== "wrong_code")) showMsg("unlockMsg", "warn", explain(r && r.error));
+        setUnlocked(false);
+      }
+    }).catch(function () {
+      $("unlock").disabled = false;
+      showMsg("unlockMsg", "warn", explain());
+    });
+  }
+
+  function disarm() {
+    armed = null; if (armTimer) clearTimeout(armTimer); armTimer = null;
+    if (lastStatus) renderControls(lastStatus);
+  }
+
+  function act(btnId, slug, target, doneText) {
+    if (armed !== btnId) {
+      armed = btnId; renderControls(lastStatus);
+      if (armTimer) clearTimeout(armTimer);
+      armTimer = setTimeout(disarm, 8000);
+      return;
+    }
+    if (armTimer) clearTimeout(armTimer); armTimer = null; armed = null;
+    var b = $(btnId); if (b) { b.disabled = true; b.textContent = "Working..."; }
+    pollApi("admin_set_session", { p_slug: slug, p_code: code, p_session: target }, 15000).then(function (r) {
+      if (r && r.ok) {
+        showMsg("actionMsg", "good", doneText.replace("{n}", r.current_session).replace("{prev}", r.previous_session));
+      } else {
+        showMsg("actionMsg", "warn", explain(r && r.error));
+        if (r && (r.error === "wrong_code" || r.error === "locked")) { code = null; storeCode(null); setUnlocked(false); }
+      }
+      return check();
+    }).catch(function () {
+      showMsg("actionMsg", "warn", explain());
+      return check();
+    });
+  }
+
+  function renderControls(s) {
+    if (!code) return;
+    var wrap = $("controls"); wrap.textContent = "";
+    s.polls.forEach(function (p) {
+      var d = el("div", "poll");
+      d.appendChild(el("div", "name", p.title));
+      d.appendChild(el("div", "meta", "Now on session " + p.current_session + " with " + plural(p.voters, "response", "responses")));
+
+      var next = maxSession(p) + 1;
+      var idNew = "new-" + p.slug;
+      var bNew = el("button", armed === idNew ? "confirm" : "", armed === idNew
+        ? "Tap again to start session " + next
+        : "Start a new session");
+      bNew.type = "button"; bNew.id = idNew;
+      bNew.addEventListener("click", function () {
+        act(idNew, p.slug, null, "Session {n} started. Session {prev} responses are saved. The results screen now starts at zero.");
+      });
+      d.appendChild(bNew);
+
+      if (p.current_session > 1) {
+        var back = p.current_session - 1;
+        var idBack = "back-" + p.slug;
+        var bBack = el("button", armed === idBack ? "confirm" : "", armed === idBack
+          ? "Tap again to return to session " + back
+          : "Go back to session " + back);
+        bBack.type = "button"; bBack.id = idBack;
+        bBack.addEventListener("click", function () {
+          act(idBack, p.slug, back, "Back on session {n}. Session {prev} responses are still saved.");
+        });
+        d.appendChild(bBack);
+      }
+      if (armed === idNew) {
+        d.appendChild(el("p", "hint", "Session " + p.current_session + "'s " + plural(p.voters, "response", "responses")
+          + " will be saved. The results screen and every phone start fresh."));
+      }
+      wrap.appendChild(d);
+    });
+  }
+
+  $("unlockForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var c = $("code").value.trim();
+    if (!c) { showMsg("unlockMsg", "warn", "Enter the passcode."); return; }
+    unlock(c, $("remember").checked, false);
+  });
+  $("lock").addEventListener("click", function () {
+    code = null; storeCode(null); armed = null;
+    showMsg("actionMsg", "", ""); setUnlocked(false);
+  });
 
   $("recheck").addEventListener("click", check);
   $("pingNow").addEventListener("click", function () {
@@ -146,7 +330,10 @@
     }).then(function () { setTimeout(function () { b.disabled = false; b.textContent = "Send a ping now"; }, 2500); });
   });
 
-  check();
+  check().then(function () {
+    var saved = storedCode();
+    if (saved) { $("remember").checked = true; unlock(saved, true, true); }
+  });
 })();
 </script>
 </body>

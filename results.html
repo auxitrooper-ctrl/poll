@@ -28,6 +28,15 @@
   .sec { margin: 0 0 0.8vh; font-size: clamp(16px, 1.5vw, 30px); font-weight: bold; color: #0b3d6b; text-transform: uppercase; letter-spacing: 0.04em; }
   main.single .sec { font-size: clamp(18px, 1.9vw, 38px); }
   main.compare .sec { display: inline-block; color: #ffffff; background: #0b3d6b; border-radius: 8px; padding: 0.4vh 1vw; }
+  main.summary { grid-template-columns: 1fr 1fr; gap: 3vh 5vw; }
+  main.summary .sec { display: inline-block; color: #ffffff; background: #0b3d6b; border-radius: 8px; padding: 0.5vh 1.2vw; font-size: clamp(20px, 2.4vw, 48px); }
+  main.summary .q h2 { font-size: clamp(18px, 1.8vw, 36px); font-weight: normal; margin: 1.2vh 0 0.6vh; }
+  main.summary .headline { font-size: clamp(18px, 1.9vw, 38px); margin: 0 0 2.4vh; }
+  main.summary .headline b { font-size: 1.6em; color: #b3261e; }
+  main.summary .row { margin-bottom: 2.4vh; grid-template-columns: minmax(110px, 32%) 1fr clamp(104px, 10vw, 200px); }
+  main.summary .label, main.summary .val { font-size: clamp(18px, 2vw, 40px); }
+  main.summary .track { height: clamp(34px, 7vh, 90px); }
+  .note { font-size: clamp(14px, 1.1vw, 22px); color: #333; margin: 0; }
   .q h2 { margin: 0 0 1.8vh; font-size: clamp(20px, 2.3vw, 46px); line-height: 1.2; }
   main.single .q h2 { font-size: clamp(22px, 3vw, 60px); margin-bottom: 3vh; }
   .row {
@@ -81,7 +90,7 @@
 <body>
 <header>
   <h1 id="title">Poll Results</h1>
-  <div class="count"><b id="voters">0</b><span>responses</span></div>
+  <div class="count"><b id="voters">0</b><span id="countLabel">responses</span></div>
 </header>
 
 <main id="main"><p class="empty" id="empty">Loading results...</p></main>
@@ -103,10 +112,12 @@
   var legacyQ = parseInt(pollParam("q", "0"), 10) || 0;
   if (!view && legacyQ) view = "q" + legacyQ;
   var showQr = pollParam("qr", "0") === "1";
-  var cacheKey = "results:" + slug;
+  var pastSession = parseInt(pollParam("s", "0"), 10) || null;   // view a saved earlier session
+  var cacheKey = "results:" + slug + (pastSession ? ":s" + pastSession : "");
   var lastGood = null, lastGoodAt = 0, built = "";
 
   function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function clock(ms) {
     return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
   }
@@ -127,11 +138,27 @@
       });
     }
     views.push({ id: "all", label: "All", group: "", qs: qs });
+    if (names.length >= 2 && qs.every(function (q) { return q.section; })) {
+      views.unshift({ id: "sum", label: "Totals", group: "", qs: qs, summary: names.map(function (n) { return { name: n, qs: bySec[n] }; }) });
+    }
     return views;
+  }
+  var SECTION_HELP = { "I observe": "Micromanagement experienced from a supervisor", "I am": "Micromanagement done as a supervisor" };
+  function sectionTotals(sec) {
+    // Add up every answer in the section by answer label (Never, Rarely, ...)
+    var order = [], counts = {}, total = 0;
+    sec.qs.forEach(function (q) {
+      q.options.forEach(function (o) {
+        if (!(o.label in counts)) { counts[o.label] = 0; order.push(o.label); }
+        counts[o.label] += (o.votes || 0); total += (o.votes || 0);
+      });
+    });
+    return { order: order, counts: counts, total: total };
   }
   function currentViews() { return lastGood ? viewsFor(lastGood.questions || []) : []; }
   function resolveView(views, n) {
     for (var i = 0; i < views.length; i++) if (views[i].id === view) return views[i];
+    if (views[0].summary) return views[0];
     return n > 4 ? views[0] : views[views.length - 1];
   }
 
@@ -145,6 +172,26 @@
       main.appendChild(e); $("nav").hidden = true; return;
     }
     var views = viewsFor(qs), cur = resolveView(views, qs.length);
+    $("nav").hidden = true;
+    if (cur.summary) {
+      main.className = "summary";
+      cur.summary.forEach(function (sec, si) {
+        var box = document.createElement("section"); box.className = "q"; box.id = "sum" + si;
+        box.appendChild(el("div", "sec", sec.name));
+        if (SECTION_HELP[sec.name]) box.appendChild(el("h2", null, SECTION_HELP[sec.name]));
+        var hl = el("p", "headline"); hl.id = "hl" + si; box.appendChild(hl);
+        sectionTotals(sec).order.forEach(function (label, oi) {
+          var row = document.createElement("div"); row.className = "row"; row.id = "sum" + si + "-" + oi;
+          row.appendChild(el("div", "label", label));
+          var t = el("div", "track"); t.appendChild(el("div", "bar")); row.appendChild(t);
+          row.appendChild(el("div", "val"));
+          box.appendChild(row);
+        });
+        var nt = el("p", "note"); nt.id = "note" + si; box.appendChild(nt);
+        main.appendChild(box);
+      });
+      return cur.id;
+    }
     main.className = cur.qs.length === 1 ? "single" : (cur.id.charAt(0) === "c" ? "compare" : "");
     cur.qs.forEach(function (q) {
       var sec = document.createElement("section"); sec.className = "q"; sec.id = "sec" + q.id;
@@ -191,12 +238,42 @@
     $("title").textContent = data.title;
     document.title = data.title + " | Results";
     $("voters").textContent = data.voters;
+    $("countLabel").textContent = (data.voters === 1 ? "response" : "responses")
+      + ((data.current_session > 1 || pastSession) ? " · session " + data.session : "");
     var qs = data.questions || [];
     var cur = qs.length ? resolveView(viewsFor(qs), qs.length).id : "";
     var sig = cur + "|" + qs.map(function (q) {
       return q.id + ":" + q.section + ":" + q.prompt + ":" + q.options.map(function (o) { return o.id + "=" + o.label; }).join(",");
     }).join(";");
     if (sig !== built) { build(data); built = sig; }
+    var views = qs.length ? viewsFor(qs) : [], curV = qs.length ? resolveView(views, qs.length) : null;
+    if (curV && curV.summary) {
+      curV.summary.forEach(function (sec, si) {
+        var t = sectionTotals(sec), max = 0;
+        t.order.forEach(function (l) { if (t.counts[l] > max) max = t.counts[l]; });
+        t.order.forEach(function (label, oi) {
+          var row = document.getElementById("sum" + si + "-" + oi); if (!row) return;
+          var c = t.counts[label], pct = t.total ? Math.round((c / t.total) * 100) : 0;
+          row.querySelector(".bar").style.width = (t.total ? (c / t.total) * 100 : 0) + "%";
+          var v = row.querySelector(".val"); v.textContent = pct + "%";
+          var sm = document.createElement("small"); sm.textContent = "(" + c + ")"; v.appendChild(sm);
+          row.className = "row" + (max > 0 && c === max ? " lead" : "");
+        });
+        // Headline: share of answers that were Sometimes or Often
+        var hi = (t.counts["Sometimes"] || 0) + (t.counts["Often"] || 0);
+        var hl = document.getElementById("hl" + si);
+        if (hl) {
+          hl.textContent = "";
+          if ("Sometimes" in t.counts && "Often" in t.counts) {
+            var b = document.createElement("b"); b.textContent = (t.total ? Math.round((hi / t.total) * 100) : 0) + "%";
+            hl.appendChild(b); hl.appendChild(document.createTextNode(" answered Sometimes or Often"));
+          }
+        }
+        var nt = document.getElementById("note" + si);
+        if (nt) nt.textContent = t.total + (t.total === 1 ? " answer" : " answers") + " across " + sec.qs.length + " questions";
+      });
+      return;
+    }
     qs.forEach(function (q) {
       if (!document.getElementById("sec" + q.id)) return;
       var max = 0;
@@ -231,7 +308,7 @@
   }
 
   function tick() {
-    pollApi("poll_results", { p_slug: slug }, 8000).then(function (data) {
+    pollApi("poll_results", { p_slug: slug, p_session: pastSession }, 8000).then(function (data) {
       if (!data) {
         $("main").textContent = "";
         var e = document.createElement("p"); e.className = "empty";
@@ -243,7 +320,8 @@
       lastGood = data; lastGoodAt = Date.now();
       try { localStorage.setItem(cacheKey, JSON.stringify({ at: lastGoodAt, data: data })); } catch (e) {}
       paint(data);
-      setStatus("live", (data.is_open ? "Live" : "Poll closed") + " · updated " + clock(lastGoodAt));
+      if (pastSession && pastSession !== data.current_session) setStatus("", "Saved results from session " + data.session);
+      else setStatus("live", (data.is_open ? "Live" : "Poll closed") + " · updated " + clock(lastGoodAt));
     }).catch(function () {
       if (lastGood) setStatus("stale", "Connection lost. Showing results from " + clock(lastGoodAt) + ". Retrying...");
       else setStatus("stale", "Cannot reach the poll yet. Retrying...");
@@ -268,14 +346,7 @@
   }
 
   document.addEventListener("keydown", function (ev) {
-    var views = currentViews();
-    if ((ev.key === "ArrowRight" || ev.key === "ArrowLeft" || ev.key === "PageDown" || ev.key === "PageUp" || ev.key === " ") && views.length > 1) {
-      var n = (lastGood.questions || []).length;
-      var i = views.indexOf(resolveView(views, n));
-      var fwd = ev.key === "ArrowRight" || ev.key === "PageDown" || ev.key === " ";
-      setView(views[(i + (fwd ? 1 : views.length - 1)) % views.length].id);
-      ev.preventDefault();
-    } else if (ev.key === "f" || ev.key === "F") {
+    if (ev.key === "f" || ev.key === "F") {
       if (document.fullscreenElement) document.exitFullscreen();
       else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
     }

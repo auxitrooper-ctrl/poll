@@ -14,17 +14,22 @@ Replace `POLL-NAME` with the poll's short name (for example `demo`).
 
 ### Results page options
 
-Add these to the end of the results address.
+For a poll with two sections (such as I observe and I am), the results page totals every answer under each heading and shows the two sections side by side. It does not step through individual questions.
 
-- `&v=q2` shows only question 2 at full size.
-- `&v=c1` shows matched pair 1 side by side (for polls with two sections, such as I observe and I am).
-- `&v=all` shows every question at once.
-- Left and right arrow keys (or a presentation clicker) step through single questions, then the pairs, then all.
+Add these to the end of the results address if needed:
+
+- `&s=1` shows the saved results from session 1.
 - `&qr=1` shows a small Scan to vote code for latecomers.
 - `&every=5` changes the refresh interval to 5 seconds.
 - Press `F` for full screen.
 
 If the connection drops, the results page keeps the last numbers on screen and keeps retrying.
+
+## Running the same talk twice (sessions)
+
+The status page has a **Presenter controls** section that needs the presenter passcode. **Start a new session** clears the results screen and lets every phone vote again. Earlier sessions are saved, not deleted, and stay linked on the status page. **Go back to session N** undoes a reset.
+
+The passcode is stored only as a one-way hash in the database. Eight wrong passcodes within 15 minutes lock the controls for 15 minutes.
 
 ## Keep-alive
 
