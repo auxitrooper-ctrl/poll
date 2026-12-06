@@ -59,3 +59,9 @@ Polls live in the Supabase tables `polls`, `questions` and `options`. Each poll 
 | Poll | Short name | Vote page |
 | --- | --- | --- |
 | How to Kill Micromanagement (Virginia Fire Rescue Conference, Feb 20, 2027) | `micromanagement` | https://auxitrooper-ctrl.github.io/poll/?p=micromanagement |
+
+## Live results inside PowerPoint
+
+The `powerpoint` folder has a results slide built from native PowerPoint shapes (all named `LP_...`) and a macro module, `LivePollResults.bas`, that refreshes those shapes every 3 seconds during the slide show. It reads the plain-text totals from the database function `poll_totals_text`. Windows PowerPoint only; the deck must be saved as `.pptm` with macros enabled.
+
+The browser results page remains the backup if macros are blocked on the presenting computer.
