@@ -25,6 +25,9 @@
     flex: 1 1 auto; padding: 2.4vh 3vw; display: grid; gap: 3vh 4vw; align-content: center;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
   }
+  .sec { margin: 0 0 0.8vh; font-size: clamp(16px, 1.5vw, 30px); font-weight: bold; color: #0b3d6b; text-transform: uppercase; letter-spacing: 0.04em; }
+  main.single .sec { font-size: clamp(18px, 1.9vw, 38px); }
+  main.compare .sec { display: inline-block; color: #ffffff; background: #0b3d6b; border-radius: 8px; padding: 0.4vh 1vw; }
   .q h2 { margin: 0 0 1.8vh; font-size: clamp(20px, 2.3vw, 46px); line-height: 1.2; }
   main.single .q h2 { font-size: clamp(22px, 3vw, 60px); margin-bottom: 3vh; }
   .row {
@@ -50,7 +53,9 @@
   .dot { width: 14px; height: 14px; border-radius: 50%; background: #9aa7b5; flex: 0 0 auto; }
   .dot.live { background: #1e7b34; }
   .dot.stale { background: #c99700; }
-  .nav { display: flex; gap: 8px; align-items: center; }
+  .nav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .nav .grp { margin-left: 10px; }
+  .nav .grp:first-child { margin-left: 0; }
   .nav button {
     font-family: inherit; font-size: 14px; min-width: 40px; min-height: 36px; padding: 4px 10px;
     color: #0b3d6b; background: #ffffff; border: 2px solid #9aa7b5; border-radius: 8px; cursor: pointer;
@@ -94,7 +99,9 @@
 (function () {
   var slug = pollParam("p", "demo");
   var every = Math.min(60, Math.max(1, parseFloat(pollParam("every", "3")) || 3)) * 1000;
-  var only = parseInt(pollParam("q", "0"), 10) || 0;   // 0 = show every question
+  var view = pollParam("v", "");                      // q3 = question 3, c2 = compare pair 2, all = everything
+  var legacyQ = parseInt(pollParam("q", "0"), 10) || 0;
+  if (!view && legacyQ) view = "q" + legacyQ;
   var showQr = pollParam("qr", "0") === "1";
   var cacheKey = "results:" + slug;
   var lastGood = null, lastGoodAt = 0, built = "";
@@ -104,19 +111,49 @@
     return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
   }
 
+  // Work out the available views: each question alone, matched pairs side by side, and everything.
+  function viewsFor(qs) {
+    var views = qs.map(function (q, i) { return { id: "q" + (i + 1), label: String(i + 1), group: "Question", qs: [q] }; });
+    var names = [], bySec = {};
+    qs.forEach(function (q) {
+      if (!q.section) return;
+      if (!bySec[q.section]) { bySec[q.section] = []; names.push(q.section); }
+      bySec[q.section].push(q);
+    });
+    if (names.length === 2 && bySec[names[0]].length === bySec[names[1]].length
+        && names.every(function (n) { return bySec[n].length; }) && qs.every(function (q) { return q.section; })) {
+      bySec[names[0]].forEach(function (q, i) {
+        views.push({ id: "c" + (i + 1), label: String(i + 1), group: "Compare", qs: [q, bySec[names[1]][i]] });
+      });
+    }
+    views.push({ id: "all", label: "All", group: "", qs: qs });
+    return views;
+  }
+  function currentViews() { return lastGood ? viewsFor(lastGood.questions || []) : []; }
+  function resolveView(views, n) {
+    for (var i = 0; i < views.length; i++) if (views[i].id === view) return views[i];
+    return n > 4 ? views[0] : views[views.length - 1];
+  }
+
   function build(data) {
     var main = $("main");
     main.textContent = "";
     var qs = data.questions || [];
-    if (only > qs.length) only = 0;
-    var shown = only ? [qs[only - 1]] : qs;
-    main.className = shown.length === 1 ? "single" : "";
-    if (!shown.length) {
+    if (!qs.length) {
+      main.className = "";
       var e = document.createElement("p"); e.className = "empty"; e.textContent = "This poll has no questions yet.";
-      main.appendChild(e); return;
+      main.appendChild(e); $("nav").hidden = true; return;
     }
-    shown.forEach(function (q) {
+    var views = viewsFor(qs), cur = resolveView(views, qs.length);
+    main.className = cur.qs.length === 1 ? "single" : (cur.id.charAt(0) === "c" ? "compare" : "");
+    cur.qs.forEach(function (q) {
       var sec = document.createElement("section"); sec.className = "q"; sec.id = "sec" + q.id;
+      if (q.section) {
+        var sl = document.createElement("div"); sl.className = "sec";
+        var idx = qs.indexOf(q) + 1;
+        sl.textContent = cur.id.charAt(0) === "c" ? q.section : q.section + " · Question " + idx + " of " + qs.length;
+        sec.appendChild(sl);
+      }
       var h = document.createElement("h2"); h.textContent = q.prompt; sec.appendChild(h);
       q.options.forEach(function (o) {
         var row = document.createElement("div"); row.className = "row"; row.id = "row" + o.id;
@@ -131,29 +168,36 @@
 
     var nav = $("nav");
     nav.textContent = "";
-    if (qs.length > 1) {
-      var hint = document.createElement("span"); hint.className = "hint"; hint.textContent = "Show:";
-      nav.appendChild(hint);
-      ["All"].concat(qs.map(function (_, i) { return String(i + 1); })).forEach(function (name, i) {
-        var btn = document.createElement("button"); btn.type = "button"; btn.textContent = name;
-        btn.setAttribute("aria-pressed", only === i ? "true" : "false");
-        btn.setAttribute("aria-label", i === 0 ? "Show all questions" : "Show question " + i);
-        btn.addEventListener("click", function () { setOnly(i); });
+    if (views.length > 2) {
+      var lastGroup = null;
+      views.forEach(function (vw) {
+        if (vw.group !== lastGroup) {
+          var g = document.createElement("span"); g.className = "grp hint"; g.textContent = vw.group ? vw.group + ":" : "";
+          if (vw.group) nav.appendChild(g);
+          lastGroup = vw.group;
+        }
+        var btn = document.createElement("button"); btn.type = "button"; btn.textContent = vw.label;
+        btn.setAttribute("aria-pressed", vw.id === cur.id ? "true" : "false");
+        btn.setAttribute("aria-label", vw.id === "all" ? "Show all questions" : (vw.group + " " + vw.label));
+        btn.addEventListener("click", function () { setView(vw.id); });
         nav.appendChild(btn);
       });
       nav.hidden = false;
     } else { nav.hidden = true; }
+    return cur.id;
   }
 
   function paint(data) {
     $("title").textContent = data.title;
     document.title = data.title + " | Results";
     $("voters").textContent = data.voters;
-    var sig = only + "|" + (data.questions || []).map(function (q) {
-      return q.id + ":" + q.prompt + ":" + q.options.map(function (o) { return o.id + "=" + o.label; }).join(",");
+    var qs = data.questions || [];
+    var cur = qs.length ? resolveView(viewsFor(qs), qs.length).id : "";
+    var sig = cur + "|" + qs.map(function (q) {
+      return q.id + ":" + q.section + ":" + q.prompt + ":" + q.options.map(function (o) { return o.id + "=" + o.label; }).join(",");
     }).join(";");
     if (sig !== built) { build(data); built = sig; }
-    (data.questions || []).forEach(function (q) {
+    qs.forEach(function (q) {
       if (!document.getElementById("sec" + q.id)) return;
       var max = 0;
       q.options.forEach(function (o) { if (o.votes > max) max = o.votes; });
@@ -164,7 +208,7 @@
         row.querySelector(".bar").style.width = (q.total ? (o.votes / q.total) * 100 : 0) + "%";
         var v = row.querySelector(".val");
         v.textContent = pct + "%";
-        var s = document.createElement("small"); s.textContent = "(" + o.votes + ")"; v.appendChild(s);
+        var sm = document.createElement("small"); sm.textContent = "(" + o.votes + ")"; v.appendChild(sm);
         row.className = "row" + (max > 0 && o.votes === max ? " lead" : "");
       });
     });
@@ -175,11 +219,12 @@
     $("statusText").textContent = text;
   }
 
-  function setOnly(n) {
-    only = n;
+  function setView(id) {
+    view = id;
     try {
       var u = new URL(window.location.href);
-      if (n) u.searchParams.set("q", String(n)); else u.searchParams.delete("q");
+      u.searchParams.delete("q");
+      u.searchParams.set("v", id);
       history.replaceState(null, "", u.toString());
     } catch (e) {}
     if (lastGood) paint(lastGood);
@@ -223,10 +268,14 @@
   }
 
   document.addEventListener("keydown", function (ev) {
-    var n = lastGood && lastGood.questions ? lastGood.questions.length : 0;
-    if (ev.key === "ArrowRight" && n > 1) setOnly(only >= n ? 0 : only + 1);
-    else if (ev.key === "ArrowLeft" && n > 1) setOnly(only <= 0 ? n : only - 1);
-    else if (ev.key === "f" || ev.key === "F") {
+    var views = currentViews();
+    if ((ev.key === "ArrowRight" || ev.key === "ArrowLeft" || ev.key === "PageDown" || ev.key === "PageUp" || ev.key === " ") && views.length > 1) {
+      var n = (lastGood.questions || []).length;
+      var i = views.indexOf(resolveView(views, n));
+      var fwd = ev.key === "ArrowRight" || ev.key === "PageDown" || ev.key === " ";
+      setView(views[(i + (fwd ? 1 : views.length - 1)) % views.length].id);
+      ev.preventDefault();
+    } else if (ev.key === "f" || ev.key === "F") {
       if (document.fullscreenElement) document.exitFullscreen();
       else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
     }

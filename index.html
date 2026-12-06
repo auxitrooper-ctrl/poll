@@ -21,6 +21,12 @@
     background: #ffffff; border: 1px solid #cfd6de; border-radius: 12px;
     padding: 16px; margin: 0 0 16px;
   }
+  .section {
+    font-size: 22px; font-weight: bold; color: #ffffff; background: #0b3d6b;
+    border-radius: 10px; padding: 10px 16px; margin: 24px 0 12px;
+  }
+  .section:first-child { margin-top: 0; }
+  .section small { display: block; font-size: 16px; font-weight: normal; margin-top: 2px; }
   .qnum { font-size: 14px; font-weight: bold; color: #0b3d6b; letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 4px; }
   .prompt { font-size: 21px; font-weight: bold; margin: 0 0 12px; }
   .opt {
@@ -127,7 +133,18 @@
     if (poll.intro) { $("intro").textContent = poll.intro; $("intro").hidden = false; }
     var wrap = $("questions");
     wrap.textContent = "";
+    var lastSection = null;
+    var sectionHelp = { "I observe": "What you have experienced from a supervisor", "I am": "What you have done as a supervisor" };
     poll.questions.forEach(function (q, qi) {
+      if (q.section && q.section !== lastSection) {
+        var h = document.createElement("h2");
+        h.className = "section"; h.textContent = q.section;
+        if (sectionHelp[q.section]) {
+          var sm = document.createElement("small"); sm.textContent = sectionHelp[q.section]; h.appendChild(sm);
+        }
+        wrap.appendChild(h);
+        lastSection = q.section;
+      }
       var card = document.createElement("div");
       card.className = "card";
       if (poll.questions.length > 1) {

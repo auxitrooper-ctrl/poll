@@ -16,7 +16,10 @@ Replace `POLL-NAME` with the poll's short name (for example `demo`).
 
 Add these to the end of the results address.
 
-- `&q=2` shows only question 2 at full size. Left and right arrow keys step through the questions.
+- `&v=q2` shows only question 2 at full size.
+- `&v=c1` shows matched pair 1 side by side (for polls with two sections, such as I observe and I am).
+- `&v=all` shows every question at once.
+- Left and right arrow keys (or a presentation clicker) step through single questions, then the pairs, then all.
 - `&qr=1` shows a small Scan to vote code for latecomers.
 - `&every=5` changes the refresh interval to 5 seconds.
 - Press `F` for full screen.
@@ -45,3 +48,9 @@ The status page shows when the last ping landed and who sent it. If the last pin
 ## Adding or changing a poll
 
 Polls live in the Supabase tables `polls`, `questions` and `options`. Each poll has its own short name, so every presentation can have its own poll and its own QR code.
+
+## Polls loaded
+
+| Poll | Short name | Vote page |
+| --- | --- | --- |
+| How to Kill Micromanagement (Virginia Fire Rescue Conference, Feb 20, 2027) | `micromanagement` | https://auxitrooper-ctrl.github.io/poll/?p=micromanagement |
