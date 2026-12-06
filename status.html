@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Poll Status Check</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 18px; line-height: 1.4; color: #1a1a1a; background: #f4f6f8; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 26px; margin: 8px 0 16px; }
+  h2 { font-size: 20px; margin: 0 0 10px; }
+  .card { background: #ffffff; border: 1px solid #cfd6de; border-radius: 12px; padding: 16px; margin: 0 0 16px; }
+  .big { border-width: 3px; }
+  .big.ok { border-color: #1e7b34; background: #e6f4ea; }
+  .big.bad { border-color: #b3261e; background: #fbe9e7; }
+  .big.wait { border-color: #9aa7b5; }
+  .big .state { font-size: 26px; font-weight: bold; margin: 0 0 6px; }
+  .big p { margin: 0 0 6px; }
+  .warn { background: #fff4d6; border: 1px solid #c99700; border-radius: 10px; padding: 10px 12px; margin: 10px 0 0; font-size: 16px; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 16px; }
+  dt { font-weight: bold; }
+  dd { margin: 0; }
+  button {
+    font-family: inherit; font-size: 18px; font-weight: bold; min-height: 52px; padding: 10px 18px; margin: 12px 8px 0 0;
+    color: #0b3d6b; background: #dbe9f7; border: 2px solid #0b3d6b; border-radius: 10px; cursor: pointer;
+  }
+  .poll { border-top: 1px solid #cfd6de; padding: 12px 0; }
+  .poll:first-of-type { border-top: none; padding-top: 0; }
+  .poll .name { font-weight: bold; }
+  .poll .meta { font-size: 16px; color: #333; }
+  .poll a { color: #0b3d6b; font-size: 16px; margin-right: 16px; display: inline-block; padding: 6px 0; }
+  ol { margin: 0; padding-left: 22px; font-size: 16px; }
+  li { margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Poll Status Check</h1>
+
+  <div class="card big wait" id="big">
+    <p class="state" id="state">Checking...</p>
+    <p id="detail">Contacting the poll database.</p>
+    <div class="warn" id="pingWarn" hidden></div>
+    <button type="button" id="recheck">Check again</button>
+    <button type="button" id="pingNow">Send a ping now</button>
+  </div>
+
+  <div class="card">
+    <h2>Keep-alive</h2>
+    <dl>
+      <dt>Last ping</dt><dd id="lastPing">...</dd>
+      <dt>Sent by</dt><dd id="lastSource">...</dd>
+      <dt>Total pings</dt><dd id="pingCount">...</dd>
+      <dt>Checked at</dt><dd id="checkedAt">...</dd>
+    </dl>
+  </div>
+
+  <div class="card">
+    <h2>Polls</h2>
+    <div id="polls">...</div>
+  </div>
+
+  <div class="card" id="help" hidden>
+    <h2>If the database is not responding</h2>
+    <ol>
+      <li>Confirm this device is online by opening any other website.</li>
+      <li>Sign in to the Supabase dashboard and open the project named Presentation Polls.</li>
+      <li>If it shows as paused, choose Resume project and confirm. It can take a few minutes to come back.</li>
+      <li>Return here and press Check again.</li>
+    </ol>
+  </div>
+</main>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function when(iso) {
+    if (!iso) return "Never";
+    var d = new Date(iso), mins = Math.round((Date.now() - d.getTime()) / 60000);
+    var ago = mins < 2 ? "just now" : mins < 120 ? mins + " minutes ago" : mins < 2880 ? Math.round(mins / 60) + " hours ago" : Math.round(mins / 1440) + " days ago";
+    return d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + " (" + ago + ")";
+  }
+  function sourceName(s) {
+    if (!s) return "Nothing yet";
+    if (s === "github-actions") return "Automatic schedule (GitHub)";
+    if (s === "status-page") return "This page (manual)";
+    return s;
+  }
+
+  function check() {
+    var big = $("big");
+    big.className = "card big wait";
+    $("state").textContent = "Checking...";
+    $("detail").textContent = "Contacting the poll database.";
+    $("pingWarn").hidden = true;
+    var started = Date.now();
+    pollApi("backend_status", {}, 15000).then(function (s) {
+      var ms = Date.now() - started;
+      big.className = "card big ok";
+      $("state").textContent = "Database is awake";
+      $("detail").textContent = "It answered in " + ms + " ms. Polls can take votes and show results.";
+      $("help").hidden = true;
+      $("lastPing").textContent = when(s.last_ping);
+      $("lastSource").textContent = sourceName(s.last_source);
+      $("pingCount").textContent = s.ping_count;
+      $("checkedAt").textContent = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
+
+      var days = s.last_ping ? (Date.now() - new Date(s.last_ping).getTime()) / 86400000 : null;
+      if (days === null || days > 4) {
+        $("pingWarn").textContent = days === null
+          ? "No ping has been recorded yet. The automatic schedule may not have run for the first time."
+          : "The last ping was " + Math.round(days) + " days ago. The automatic schedule may have stopped. Check the Actions tab of the GitHub repository.";
+        $("pingWarn").hidden = false;
+      }
+
+      var wrap = $("polls"); wrap.textContent = "";
+      if (!s.polls.length) { wrap.textContent = "No polls have been created."; return; }
+      s.polls.forEach(function (p) {
+        var d = document.createElement("div"); d.className = "poll";
+        var n = document.createElement("div"); n.className = "name"; n.textContent = p.title;
+        var m = document.createElement("div"); m.className = "meta";
+        m.textContent = (p.is_open ? "Open" : "Closed") + " · " + p.voters + (p.voters === 1 ? " response" : " responses") + " · name: " + p.slug;
+        var a1 = document.createElement("a"); a1.href = "./?p=" + encodeURIComponent(p.slug); a1.textContent = "Vote page";
+        var a2 = document.createElement("a"); a2.href = "results.html?p=" + encodeURIComponent(p.slug); a2.textContent = "Results page";
+        d.appendChild(n); d.appendChild(m); d.appendChild(a1); d.appendChild(a2); wrap.appendChild(d);
+      });
+    }).catch(function () {
+      big.className = "card big bad";
+      $("state").textContent = "Database is not responding";
+      $("detail").textContent = "It may be paused, or this device may be offline.";
+      $("help").hidden = false;
+      $("checkedAt").textContent = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
+    });
+  }
+
+  $("recheck").addEventListener("click", check);
+  $("pingNow").addEventListener("click", function () {
+    var b = $("pingNow"); b.disabled = true; b.textContent = "Sending...";
+    pollApi("ping", { p_source: "status-page" }, 15000).then(function () {
+      b.textContent = "Ping sent"; check();
+    }).catch(function () {
+      b.textContent = "Ping failed"; check();
+    }).then(function () { setTimeout(function () { b.disabled = false; b.textContent = "Send a ping now"; }, 2500); });
+  });
+
+  check();
+})();
+</script>
+</body>
+</html>

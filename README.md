@@ -1,0 +1,47 @@
+# Presentation Polls
+
+A pre-session audience poll that runs without TrainTeachLead.com. The pages are hosted by GitHub Pages and the votes are stored in Supabase (project: Presentation Polls).
+
+## The three pages
+
+Replace `POLL-NAME` with the poll's short name (for example `demo`).
+
+| Page | Address | Use |
+| --- | --- | --- |
+| Vote | `index.html?p=POLL-NAME` | The QR code on the title slide points here. |
+| Results | `results.html?p=POLL-NAME` | Open in a browser during the talk. Refreshes itself every 3 seconds. |
+| Status | `status.html` | Open the day before to confirm the database is awake. |
+
+### Results page options
+
+Add these to the end of the results address.
+
+- `&q=2` shows only question 2 at full size. Left and right arrow keys step through the questions.
+- `&qr=1` shows a small Scan to vote code for latecomers.
+- `&every=5` changes the refresh interval to 5 seconds.
+- Press `F` for full screen.
+
+If the connection drops, the results page keeps the last numbers on screen and keeps retrying.
+
+## Keep-alive
+
+Supabase pauses free projects after about a week with little activity. The workflow in `.github/workflows/keepalive.yml` sends a small database write every other day. It also commits `heartbeat.txt` so GitHub keeps the schedule running; GitHub switches off schedules in public repositories after 60 days without activity.
+
+The status page shows when the last ping landed and who sent it. If the last ping is more than 4 days old, it shows a warning.
+
+## Day-before checklist
+
+1. Open `status.html`. It should say **Database is awake**.
+2. Confirm the poll is listed as Open with the response count you expect.
+3. Scan the QR code on the title slide with a phone on cell data and send a test vote.
+4. Open the results page on the presentation laptop and confirm the vote appears.
+
+## How votes are protected
+
+- Each phone gets one answer per question. Sending again changes the answer instead of adding a vote.
+- The web pages can only call five database functions. Individual votes cannot be read from outside; only totals are returned.
+- This is suited to a conference audience. It is not built to stop a determined person from voting on several devices.
+
+## Adding or changing a poll
+
+Polls live in the Supabase tables `polls`, `questions` and `options`. Each poll has its own short name, so every presentation can have its own poll and its own QR code.

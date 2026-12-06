@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Poll Results</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; background: #ffffff;
+    font-size: 18px; line-height: 1.3;
+    display: flex; flex-direction: column; min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+    padding: 2.2vh 3vw 1.6vh; border-bottom: 4px solid #0b3d6b;
+  }
+  h1 { margin: 0; font-size: clamp(22px, 2.6vw, 52px); line-height: 1.15; }
+  .count { text-align: right; white-space: nowrap; }
+  .count b { display: block; font-size: clamp(28px, 3.6vw, 72px); line-height: 1; color: #0b3d6b; }
+  .count span { font-size: clamp(14px, 1.3vw, 26px); }
+  main {
+    flex: 1 1 auto; padding: 2.4vh 3vw; display: grid; gap: 3vh 4vw; align-content: center;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+  }
+  .q h2 { margin: 0 0 1.8vh; font-size: clamp(20px, 2.3vw, 46px); line-height: 1.2; }
+  main.single .q h2 { font-size: clamp(22px, 3vw, 60px); margin-bottom: 3vh; }
+  .row {
+    display: grid; grid-template-columns: minmax(120px, 30%) 1fr clamp(104px, 9.5vw, 190px);
+    align-items: center; gap: 1.2vw; margin: 0 0 1.6vh;
+  }
+  main.single .row { margin-bottom: 2.6vh; }
+  .label { font-size: clamp(16px, 1.7vw, 34px); font-weight: bold; text-align: right; }
+  main.single .label { font-size: clamp(18px, 2.1vw, 42px); }
+  .track { background: #e3e8ee; border-radius: 8px; height: clamp(28px, 5.2vh, 72px); overflow: hidden; }
+  main.single .track { height: clamp(34px, 7.5vh, 96px); }
+  .bar { height: 100%; width: 0%; background: #0b3d6b; border-radius: 8px; transition: width 0.7s ease; }
+  .row.lead .bar { background: #b3261e; }
+  .val { font-size: clamp(16px, 1.7vw, 34px); font-weight: bold; white-space: nowrap; }
+  main.single .val { font-size: clamp(18px, 2.1vw, 42px); }
+  .val small { font-size: 0.7em; font-weight: normal; color: #333; margin-left: 0.4em; }
+  .qtotal { font-size: clamp(14px, 1.1vw, 22px); color: #333; margin: 0.6vh 0 0; text-align: right; }
+  footer {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 1.2vh 3vw 1.6vh; font-size: clamp(14px, 1.1vw, 22px); color: #333;
+  }
+  .status { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: #9aa7b5; flex: 0 0 auto; }
+  .dot.live { background: #1e7b34; }
+  .dot.stale { background: #c99700; }
+  .nav { display: flex; gap: 8px; align-items: center; }
+  .nav button {
+    font-family: inherit; font-size: 14px; min-width: 40px; min-height: 36px; padding: 4px 10px;
+    color: #0b3d6b; background: #ffffff; border: 2px solid #9aa7b5; border-radius: 8px; cursor: pointer;
+  }
+  .nav button[aria-pressed="true"] { background: #dbe9f7; border-color: #0b3d6b; font-weight: bold; }
+  .qr { position: fixed; right: 3vw; bottom: 7vh; background: #ffffff; border: 2px solid #0b3d6b; border-radius: 10px; padding: 10px; text-align: center; }
+  .qr svg { display: block; width: clamp(110px, 11vw, 220px); height: auto; }
+  .qr div { font-size: clamp(14px, 1.1vw, 22px); font-weight: bold; margin-top: 6px; }
+  body.has-qr main { padding-right: calc(6vw + clamp(110px, 11vw, 220px) + 24px); }
+  .empty { font-size: clamp(20px, 2.4vw, 44px); text-align: center; color: #333; }
+  [hidden] { display: none !important; }
+  @media (max-width: 700px) {
+    .row { grid-template-columns: 1fr auto; gap: 4px 12px; }
+    .label { grid-column: 1 / 2; text-align: left; }
+    .val { grid-column: 2 / 3; grid-row: 1; text-align: right; }
+    .track { grid-column: 1 / 3; }
+    .nav .hint { display: none; }
+    body.has-qr main { padding-right: 3vw; }
+    .qr { position: static; margin: 0 3vw 2vh auto; width: max-content; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Poll Results</h1>
+  <div class="count"><b id="voters">0</b><span>responses</span></div>
+</header>
+
+<main id="main"><p class="empty" id="empty">Loading results...</p></main>
+
+<footer>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Connecting...</span></div>
+  <div class="nav" id="nav" hidden></div>
+</footer>
+
+<div class="qr" id="qr" hidden><div id="qrImg"></div><div>Scan to vote</div></div>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script>
+(function () {
+  var slug = pollParam("p", "demo");
+  var every = Math.min(60, Math.max(1, parseFloat(pollParam("every", "3")) || 3)) * 1000;
+  var only = parseInt(pollParam("q", "0"), 10) || 0;   // 0 = show every question
+  var showQr = pollParam("qr", "0") === "1";
+  var cacheKey = "results:" + slug;
+  var lastGood = null, lastGoodAt = 0, built = "";
+
+  function $(id) { return document.getElementById(id); }
+  function clock(ms) {
+    return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+  }
+
+  function build(data) {
+    var main = $("main");
+    main.textContent = "";
+    var qs = data.questions || [];
+    if (only > qs.length) only = 0;
+    var shown = only ? [qs[only - 1]] : qs;
+    main.className = shown.length === 1 ? "single" : "";
+    if (!shown.length) {
+      var e = document.createElement("p"); e.className = "empty"; e.textContent = "This poll has no questions yet.";
+      main.appendChild(e); return;
+    }
+    shown.forEach(function (q) {
+      var sec = document.createElement("section"); sec.className = "q"; sec.id = "sec" + q.id;
+      var h = document.createElement("h2"); h.textContent = q.prompt; sec.appendChild(h);
+      q.options.forEach(function (o) {
+        var row = document.createElement("div"); row.className = "row"; row.id = "row" + o.id;
+        var l = document.createElement("div"); l.className = "label"; l.textContent = o.label;
+        var t = document.createElement("div"); t.className = "track";
+        var b = document.createElement("div"); b.className = "bar"; t.appendChild(b);
+        var v = document.createElement("div"); v.className = "val";
+        row.appendChild(l); row.appendChild(t); row.appendChild(v); sec.appendChild(row);
+      });
+      main.appendChild(sec);
+    });
+
+    var nav = $("nav");
+    nav.textContent = "";
+    if (qs.length > 1) {
+      var hint = document.createElement("span"); hint.className = "hint"; hint.textContent = "Show:";
+      nav.appendChild(hint);
+      ["All"].concat(qs.map(function (_, i) { return String(i + 1); })).forEach(function (name, i) {
+        var btn = document.createElement("button"); btn.type = "button"; btn.textContent = name;
+        btn.setAttribute("aria-pressed", only === i ? "true" : "false");
+        btn.setAttribute("aria-label", i === 0 ? "Show all questions" : "Show question " + i);
+        btn.addEventListener("click", function () { setOnly(i); });
+        nav.appendChild(btn);
+      });
+      nav.hidden = false;
+    } else { nav.hidden = true; }
+  }
+
+  function paint(data) {
+    $("title").textContent = data.title;
+    document.title = data.title + " | Results";
+    $("voters").textContent = data.voters;
+    var sig = only + "|" + (data.questions || []).map(function (q) {
+      return q.id + ":" + q.prompt + ":" + q.options.map(function (o) { return o.id + "=" + o.label; }).join(",");
+    }).join(";");
+    if (sig !== built) { build(data); built = sig; }
+    (data.questions || []).forEach(function (q) {
+      if (!document.getElementById("sec" + q.id)) return;
+      var max = 0;
+      q.options.forEach(function (o) { if (o.votes > max) max = o.votes; });
+      q.options.forEach(function (o) {
+        var row = document.getElementById("row" + o.id);
+        if (!row) return;
+        var pct = q.total ? Math.round((o.votes / q.total) * 100) : 0;
+        row.querySelector(".bar").style.width = (q.total ? (o.votes / q.total) * 100 : 0) + "%";
+        var v = row.querySelector(".val");
+        v.textContent = pct + "%";
+        var s = document.createElement("small"); s.textContent = "(" + o.votes + ")"; v.appendChild(s);
+        row.className = "row" + (max > 0 && o.votes === max ? " lead" : "");
+      });
+    });
+  }
+
+  function setStatus(kind, text) {
+    $("dot").className = "dot" + (kind ? " " + kind : "");
+    $("statusText").textContent = text;
+  }
+
+  function setOnly(n) {
+    only = n;
+    try {
+      var u = new URL(window.location.href);
+      if (n) u.searchParams.set("q", String(n)); else u.searchParams.delete("q");
+      history.replaceState(null, "", u.toString());
+    } catch (e) {}
+    if (lastGood) paint(lastGood);
+  }
+
+  function tick() {
+    pollApi("poll_results", { p_slug: slug }, 8000).then(function (data) {
+      if (!data) {
+        $("main").textContent = "";
+        var e = document.createElement("p"); e.className = "empty";
+        e.textContent = "No poll named \"" + slug + "\" was found.";
+        $("main").appendChild(e); built = "";
+        setStatus("stale", "Poll not found");
+        return;
+      }
+      lastGood = data; lastGoodAt = Date.now();
+      try { localStorage.setItem(cacheKey, JSON.stringify({ at: lastGoodAt, data: data })); } catch (e) {}
+      paint(data);
+      setStatus("live", (data.is_open ? "Live" : "Poll closed") + " · updated " + clock(lastGoodAt));
+    }).catch(function () {
+      if (lastGood) setStatus("stale", "Connection lost. Showing results from " + clock(lastGoodAt) + ". Retrying...");
+      else setStatus("stale", "Cannot reach the poll yet. Retrying...");
+    }).then(function () { setTimeout(tick, every); });
+  }
+
+  // Show the last saved results right away, then start refreshing.
+  try {
+    var c = JSON.parse(localStorage.getItem(cacheKey) || "null");
+    if (c && c.data) { lastGood = c.data; lastGoodAt = c.at; paint(c.data); setStatus("stale", "Showing saved results from " + clock(c.at) + ". Updating..."); }
+  } catch (e) {}
+
+  if (showQr && window.qrcode) {
+    try {
+      var voteUrl = new URL("./", window.location.href);
+      voteUrl.search = "?p=" + encodeURIComponent(slug);
+      var qr = qrcode(0, "M"); qr.addData(voteUrl.toString()); qr.make();
+      $("qrImg").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      $("qr").hidden = false;
+      document.body.classList.add("has-qr");
+    } catch (e) {}
+  }
+
+  document.addEventListener("keydown", function (ev) {
+    var n = lastGood && lastGood.questions ? lastGood.questions.length : 0;
+    if (ev.key === "ArrowRight" && n > 1) setOnly(only >= n ? 0 : only + 1);
+    else if (ev.key === "ArrowLeft" && n > 1) setOnly(only <= 0 ? n : only - 1);
+    else if (ev.key === "f" || ev.key === "F") {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+    }
+  });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && lastGood) paint(lastGood); });
+
+  tick();
+})();
+</script>
+</body>
+</html>

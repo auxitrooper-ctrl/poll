@@ -1,0 +1,63 @@
+name: Keep poll database awake
+
+# Supabase pauses free projects that sit idle for about a week.
+# This sends a small database write every other day so it stays awake.
+# It can also be run by hand from the Actions tab (Run workflow).
+
+on:
+  schedule:
+    - cron: "23 10 */2 * *"   # 10:23 UTC on odd days of the month
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: https://anzpmwtduvzkijywecgs.supabase.co
+      # Publishable key. Public by design; it can only call the poll functions.
+      SUPABASE_KEY: sb_publishable_4MU_G2cRL2rc8F5n9wNeZQ_WVKJ0wUG
+    steps:
+      - name: Ping Supabase
+        run: |
+          set -u
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            if resp=$(curl -sS --fail-with-body -m 45 -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
+                 -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
+                 -d '{"p_source":"github-actions"}'); then
+              echo "Attempt $attempt: $resp"
+              if echo "$resp" | grep -q '"ok" *: *true'; then ok=1; break; fi
+            else
+              echo "Attempt $attempt failed: ${resp:-no response}"
+            fi
+            sleep $((attempt * 30))
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::Supabase did not answer the ping. The project may be paused. Open status.html to confirm."
+            exit 1
+          fi
+
+      # GitHub switches off schedules in public repositories after 60 days with no activity.
+      # A small commit on each run keeps this repository counted as active.
+      - name: Record heartbeat
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+          date -u +"Last keep-alive ping: %Y-%m-%d %H:%M UTC" > heartbeat.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add heartbeat.txt
+          git commit -m "Keep-alive heartbeat"
+          git push
