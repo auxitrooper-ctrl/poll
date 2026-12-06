@@ -55,6 +55,12 @@
   .msg h2 { font-size: 26px; margin: 0 0 8px; }
   .msg p { margin: 0 0 16px; }
   .warn { background: #fff4d6; border: 1px solid #c99700; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; font-size: 16px; }
+  .visit {
+    display: block; margin: 8px 0 16px; padding: 14px 16px; min-height: 56px;
+    font-size: 19px; font-weight: bold; color: #0b3d6b; text-decoration: none;
+    background: #dbe9f7; border: 2px solid #0b3d6b; border-radius: 12px;
+  }
+  .visit span { display: block; font-size: 16px; font-weight: normal; color: #1a1a1a; margin-top: 4px; }
   .link { font-family: inherit; font-size: 18px; color: #0b3d6b; background: none; border: none; text-decoration: underline; cursor: pointer; padding: 8px; }
   [hidden] { display: none !important; }
 </style>
@@ -81,6 +87,7 @@
   <div id="done" class="card msg" hidden>
     <h2>Thank you</h2>
     <p>Your answers are in. Results will be shown during the session.</p>
+    <a class="visit" href="https://trainteachlead.com/" target="_blank" rel="noopener">While you wait: visit TrainTeachLead.com<span>Training tools, research, and articles for the fire service</span></a>
     <button class="link" id="change" type="button">Change my answers</button>
   </div>
 </main>
