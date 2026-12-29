@@ -33,9 +33,11 @@ The passcode is stored only as a one-way hash in the database. Eight wrong passc
 
 ## Keep-alive
 
-Supabase pauses free projects after about a week with little activity. The workflow in `.github/workflows/keepalive.yml` sends a small database write every other day. It also commits `heartbeat.txt` so GitHub keeps the schedule running; GitHub switches off schedules in public repositories after 60 days without activity.
+Supabase pauses free projects that show low activity over a 7-day period and says a few database requests each day is typically enough to prevent it. The workflow in `.github/workflows/keepalive.yml` makes three database calls every 4 hours. An earlier version pinged every other day, and the project was paused in late December 2026. More frequent calls lower the risk but Supabase does not guarantee them; only a paid plan rules out a pause.
 
-The status page shows when the last ping landed and who sent it. If the last ping is more than 4 days old, it shows a warning.
+The workflow also commits `heartbeat.txt` about every 5 days so GitHub keeps the schedule running; GitHub switches off schedules in public repositories after 60 days without activity.
+
+The status page shows when the last ping landed and who sent it. If the last ping is more than 1 day old, it shows a warning.
 
 ## Day-before checklist
 

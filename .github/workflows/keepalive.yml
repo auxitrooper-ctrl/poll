@@ -1,12 +1,16 @@
 name: Keep poll database awake
 
-# Supabase pauses free projects that sit idle for about a week.
-# This sends a small database write every other day so it stays awake.
+# Supabase pauses free projects that show low activity over a 7-day period.
+# Its guidance is "a few user requests to the database each day", so one ping
+# every other day was not enough (the project was paused in late December 2026).
+# This now makes 3 database calls (1 write, 2 reads) every 4 hours, 18 a day.
+# Supabase does not guarantee this; only a paid plan rules out a pause.
+# https://supabase.com/docs/guides/platform/free-project-pausing
 # It can also be run by hand from the Actions tab (Run workflow).
 
 on:
   schedule:
-    - cron: "23 10 */2 * *"   # 10:23 UTC on odd days of the month
+    - cron: "23 2-22/4 * * *"   # every 4 hours at :23, UTC
   workflow_dispatch:
 
 permissions:
@@ -45,8 +49,21 @@ jobs:
             exit 1
           fi
 
+      # Same reads the web pages make. They add real query activity.
+      - name: Read poll data
+        run: |
+          set -u
+          call() {
+            curl -sS --fail-with-body --retry 3 --retry-delay 10 -m 45 -o /dev/null \
+              -X POST "$SUPABASE_URL/rest/v1/rpc/$1" \
+              -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" -d "$2" \
+              && echo "$1 ok" || echo "::warning::$1 did not answer. The ping itself succeeded."
+          }
+          call backend_status '{}'
+          call get_poll '{"p_slug":"micromanagement"}'
+
       # GitHub switches off schedules in public repositories after 60 days with no activity.
-      # A small commit on each run keeps this repository counted as active.
+      # A small commit every 5 days or so keeps this repository counted as active.
       - name: Record heartbeat
         continue-on-error: true
         env:
@@ -55,7 +72,12 @@ jobs:
           set -eu
           git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
           cd repo
-          date -u +"Last keep-alive ping: %Y-%m-%d %H:%M UTC" > heartbeat.txt
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$age" -lt 432000 ]; then
+            echo "Last commit was $((age / 86400)) day(s) ago. No heartbeat needed."
+            exit 0
+          fi
+          date -u +"Last repository heartbeat: %Y-%m-%d %H:%M UTC" > heartbeat.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add heartbeat.txt
