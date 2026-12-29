@@ -163,10 +163,10 @@
       $("checkedAt").textContent = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
 
       var days = s.last_ping ? (Date.now() - new Date(s.last_ping).getTime()) / 86400000 : null;
-      if (days === null || days > 4) {
+      if (days === null || days > 1) {
         $("pingWarn").textContent = days === null
           ? "No ping has been recorded yet. The automatic schedule may not have run for the first time."
-          : "The last ping was " + Math.round(days) + " days ago. The automatic schedule may have stopped. Check the Actions tab of the GitHub repository.";
+          : "The last ping was " + Math.round(days * 24) + " hours ago. It should land every 4 hours. The automatic schedule may have stopped. Check the Actions tab of the GitHub repository.";
         $("pingWarn").hidden = false;
       }
       renderPolls(s);
